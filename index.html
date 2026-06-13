@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Project 01 — Maze Solver using A* Search</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0b0f1e;
+    --panel: #121a30;
+    --panel-2: #0e1526;
+    --border: #233056;
+    --text: #e7ecf9;
+    --muted: #8290b3;
+    --start: #34d399;
+    --goal: #fb7185;
+    --wall: #313c63;
+    --wall-2: #232c4a;
+    --visited: rgba(56, 189, 248, 0.16);
+    --visited-edge: rgba(56, 189, 248, 0.55);
+    --path: #facc15;
+    --cell: clamp(15px, 3.6vw, 28px);
+    --tick: 20px;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html, body{
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Sans', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body{
+    background-image:
+      radial-gradient(circle at 15% 0%, rgba(56,189,248,0.07), transparent 45%),
+      radial-gradient(circle at 90% 10%, rgba(250,204,21,0.05), transparent 40%);
+  }
+
+  /* ---------- Top bar ---------- */
+  .topbar{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .topbar .name{ color: var(--text); font-weight: 500; }
+  .topbar .brand{
+    color: var(--text);
+    font-weight: 600;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+  }
+
+  /* ---------- Hero ---------- */
+  .hero{
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 48px 24px 28px;
+    text-align: center;
+  }
+  .eyebrow{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: #38bdf8;
+    margin: 0 0 14px;
+  }
+  .hero h1{
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: clamp(28px, 6vw, 48px);
+    line-height: 1.15;
+    margin: 0 0 14px;
+  }
+  .hero h1 .accent{
+    color: var(--path);
+    font-style: normal;
+  }
+  .hero p.lede{
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.6;
+    margin: 0 auto;
+    max-width: 620px;
+  }
+
+  /* ---------- Layout ---------- */
+  main{
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 8px 24px 64px;
+  }
+
+  .app{
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 24px;
+    margin-top: 12px;
+  }
+  @media (min-width: 900px){
+    .app{
+      grid-template-columns: minmax(0, 1fr) 300px;
+      align-items: start;
+    }
+  }
+
+  /* ---------- Board panel ---------- */
+  .board-panel{
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  #board{
+    display: grid;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--panel-2);
+  }
+
+  .tick{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 9px;
+    color: var(--muted);
+    background: var(--panel-2);
+    user-select: none;
+  }
+  .tick-corner{ background: var(--panel); }
+
+  .cell{
+    width: var(--cell);
+    height: var(--cell);
+    border: 1px solid rgba(35,48,86,0.5);
+    position: relative;
+    cursor: pointer;
+    transition: background-color 0.35s ease, transform 0.15s ease;
+  }
+  .cell:hover{
+    background-color: rgba(56,189,248,0.10);
+  }
+
+  .cell.visited{
+    background-color: var(--visited);
+    box-shadow: inset 0 0 0 1px var(--visited-edge);
+  }
+  .cell.path{
+    background-color: var(--path);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25);
+  }
+  .cell.wall{
+    background: repeating-linear-gradient(135deg, var(--wall) 0 6px, var(--wall-2) 6px 12px);
+    cursor: not-allowed;
+  }
+  .cell.start{
+    background-color: var(--start);
+  }
+  .cell.start::after{
+    content: "";
+    position: absolute;
+    inset: 28%;
+    background: var(--panel-2);
+    clip-path: polygon(20% 0%, 100% 50%, 20% 100%);
+  }
+  .cell.goal{
+    background-color: var(--goal);
+  }
+  .cell.goal::after{
+    content: "";
+    position: absolute;
+    inset: 30%;
+    background: var(--panel-2);
+    border-radius: 50%;
+  }
+
+  /* ---------- Legend ---------- */
+  .legend{
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px 22px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend-item{ display: flex; align-items: center; gap: 7px; }
+  .swatch{
+    width: 14px; height: 14px;
+    border-radius: 3px;
+    border: 1px solid rgba(255,255,255,0.08);
+    display: inline-block;
+  }
+  .swatch.start{ background: var(--start); }
+  .swatch.goal{ background: var(--goal); }
+  .swatch.wall{ background: repeating-linear-gradient(135deg, var(--wall) 0 4px, var(--wall-2) 4px 8px); }
+  .swatch.visited{ background: var(--visited); box-shadow: inset 0 0 0 1px var(--visited-edge); }
+  .swatch.path{ background: var(--path); }
+
+  /* ---------- Controls panel ---------- */
+  .controls{
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    font-size: 14px;
+  }
+  .control-group{ display: flex; flex-direction: column; gap: 8px; }
+  .control-group .label{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .seg{
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  .seg button{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    padding: 8px 4px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .seg button.active{
+    border-color: #38bdf8;
+    color: #38bdf8;
+    background: rgba(56,189,248,0.08);
+  }
+
+  select, input[type="range"]{
+    width: 100%;
+    accent-color: #38bdf8;
+  }
+  select{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+  }
+
+  .actions{ display: flex; flex-direction: column; gap: 8px; }
+  .btn{
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-weight: 600;
+    font-size: 13px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-align: center;
+  }
+  .btn-primary{
+    background: #38bdf8;
+    color: #06121f;
+    border-color: #38bdf8;
+  }
+  .btn-primary:hover{ background: #5fd0ff; }
+  .btn-secondary{
+    background: var(--panel-2);
+    color: var(--text);
+  }
+  .btn-secondary:hover{ border-color: #38bdf8; color: #38bdf8; }
+  .btn:disabled{ opacity: 0.5; cursor: not-allowed; }
+
+  /* ---------- Stats ---------- */
+  .stats{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 10px;
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+  }
+  .stats dt{ color: var(--muted); }
+  .stats dd{ margin: 0; text-align: right; font-weight: 600; }
+  .status-line{
+    grid-column: 1 / -1;
+    margin-top: 4px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border);
+    text-align: left;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .status-line.ok{ color: var(--start); }
+  .status-line.fail{ color: var(--goal); }
+
+  /* ---------- Notes section ---------- */
+  .notes{
+    margin-top: 40px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+  }
+  .notes h2{
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 20px;
+    margin: 0 0 6px;
+  }
+  .notes > p{
+    color: var(--muted);
+    font-size: 14px;
+    margin: 0 0 22px;
+  }
+  .notes-grid{
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  @media (min-width: 760px){
+    .notes-grid{ grid-template-columns: repeat(2, 1fr); }
+  }
+  .note{
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    background: var(--panel-2);
+  }
+  .note .tag{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #38bdf8;
+    display: block;
+    margin-bottom: 8px;
+  }
+  .note h3{
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 15px;
+    margin: 0 0 6px;
+  }
+  .note p{
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height: 1.6;
+    margin: 0;
+  }
+
+  footer{
+    text-align: center;
+    padding: 28px 24px 40px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .cell{ transition: none; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="topbar">
+    <span class="name">Debdeep Maitra</span>
+    <span class="brand">Syntecxhub</span>
+  </div>
+
+  <section class="hero">
+    <p class="eyebrow">Project 01 · Pathfinding &amp; Search</p>
+    <h1>Maze Solver using <span class="accent">A*</span> Search</h1>
+    <p class="lede">
+      A grid-based maze is modelled as a graph of nodes, where every open cell connects to its
+      walkable neighbours. The A* algorithm explores this graph using a cost-plus-heuristic
+      estimate to find the shortest route from start to goal — and the search itself is drawn
+      out, cell by cell, so the wavefront and the final path are both visible.
+    </p>
+  </section>
+
+  <main>
+    <div class="app">
+
+      <div class="board-panel">
+        <div id="board" aria-label="Maze grid"></div>
+        <div class="legend">
+          <div class="legend-item"><span class="swatch start"></span> Start</div>
+          <div class="legend-item"><span class="swatch goal"></span> Goal</div>
+          <div class="legend-item"><span class="swatch wall"></span> Wall</div>
+          <div class="legend-item"><span class="swatch visited"></span> Explored node</div>
+          <div class="legend-item"><span class="swatch path"></span> Shortest path</div>
+        </div>
+      </div>
+
+      <aside class="controls">
+
+        <div class="control-group">
+          <span class="label">Edit mode — click cells</span>
+          <div class="seg" id="modeSeg">
+            <button data-mode="wall" class="active">Wall</button>
+            <button data-mode="erase">Erase</button>
+            <button data-mode="start">Start</button>
+            <button data-mode="goal">Goal</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="label">Heuristic</span>
+          <select id="heuristicSelect">
+            <option value="manhattan">Manhattan distance</option>
+            <option value="euclidean">Euclidean distance</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <span class="label">Animation speed</span>
+          <input type="range" id="speedSlider" min="2" max="40" value="12" />
+        </div>
+
+        <div class="actions">
+          <button class="btn btn-primary" id="runBtn">Find shortest path</button>
+          <button class="btn btn-secondary" id="randomBtn">Generate random maze</button>
+          <button class="btn btn-secondary" id="clearBtn">Clear walls</button>
+          <button class="btn btn-secondary" id="resetBtn">Reset grid</button>
+        </div>
+
+        <dl class="stats" id="stats">
+          <dt>Heuristic in use</dt><dd id="statHeuristic">Manhattan</dd>
+          <dt>Nodes explored</dt><dd id="statExplored">—</dd>
+          <dt>Path length</dt><dd id="statPath">—</dd>
+          <div class="status-line" id="statusLine">Ready — set walls, then find a path.</div>
+        </dl>
+
+      </aside>
+    </div>
+
+    <section class="notes">
+      <h2>How the brief maps to this build</h2>
+      <p>Each requirement from the project brief corresponds directly to a part of the code below.</p>
+      <div class="notes-grid">
+        <div class="note">
+          <span class="tag">Grid &amp; nodes</span>
+          <h3>Maze as a node graph</h3>
+          <p>
+            Every cell is a node identified by its row and column. Each node carries a type —
+            open, wall, start, or goal — and during search it links to up to four walkable
+            neighbours (up, down, left, right), which forms the graph A* searches over.
+          </p>
+        </div>
+        <div class="note">
+          <span class="tag">A* search</span>
+          <h3>Cost + heuristic ordering</h3>
+          <p>
+            The frontier is a priority list ordered by <code>f = g + h</code>, where
+            <code>g</code> is the steps taken so far and <code>h</code> is the estimated
+            distance to the goal — switchable between Manhattan and Euclidean distance from
+            the dropdown.
+          </p>
+        </div>
+        <div class="note">
+          <span class="tag">Shortest path &amp; edge cases</span>
+          <h3>Path reconstruction or "unreachable"</h3>
+          <p>
+            When the goal node is reached, the path is rebuilt by walking back through each
+            node's parent. If the frontier empties before reaching the goal, the search reports
+            that the goal is unreachable while still showing every node it managed to explore.
+          </p>
+        </div>
+        <div class="note">
+          <span class="tag">Visualization</span>
+          <h3>Animated search and final route</h3>
+          <p>
+            Explored nodes light up in the order A* visits them, revealing how the search
+            spreads outward from the start. Once the goal is found, the final shortest path
+            is drawn over the maze in a contrasting colour.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Built for Project 01 — Maze Solver using A* Search · Debdeep Maitra · Syntecxhub
+  </footer>
+
+<script>
+(function(){
+  const ROWS = 13;
+  const COLS = 21;
+
+  // Default maze layout — a few wall segments with gaps to make an interesting start state
+  function defaultWalls(){
+    const w = new Set();
+    const addCol = (c, rStart, rEnd, gapRow) => {
+      for(let r = rStart; r <= rEnd; r++){
+        if(r !== gapRow) w.add(r + ',' + c);
+      }
+    };
+    addCol(5, 1, 9, 5);
+    addCol(10, 2, 11, 8);
+    addCol(15, 1, 9, 3);
+    return w;
+  }
+
+  const state = {
+    rows: ROWS,
+    cols: COLS,
+    walls: defaultWalls(),
+    start: { r: 1, c: 1 },
+    goal: { r: 11, c: 19 },
+    mode: 'wall',
+    heuristic: 'manhattan',
+    animating: false
+  };
+
+  const boardEl = document.getElementById('board');
+  const modeSeg = document.getElementById('modeSeg');
+  const heuristicSelect = document.getElementById('heuristicSelect');
+  const speedSlider = document.getElementById('speedSlider');
+  const runBtn = document.getElementById('runBtn');
+  const randomBtn = document.getElementById('randomBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const statHeuristic = document.getElementById('statHeuristic');
+  const statExplored = document.getElementById('statExplored');
+  const statPath = document.getElementById('statPath');
+  const statusLine = document.getElementById('statusLine');
+
+  const key = (r, c) => r + ',' + c;
+  const cellRefs = new Map();
+
+  function buildBoard(){
+    boardEl.innerHTML = '';
+    cellRefs.clear();
+    boardEl.style.gridTemplateColumns = `var(--tick) repeat(${COLS}, var(--cell))`;
+    boardEl.style.gridTemplateRows = `var(--tick) repeat(${ROWS}, var(--cell))`;
+
+    // Corner
+    const corner = document.createElement('div');
+    corner.className = 'tick tick-corner';
+    boardEl.appendChild(corner);
+
+    // Column ticks
+    for(let c = 0; c < COLS; c++){
+      const t = document.createElement('div');
+      t.className = 'tick';
+      t.textContent = c % 2 === 0 ? c : '';
+      boardEl.appendChild(t);
+    }
+
+    // Rows: row tick + cells
+    for(let r = 0; r < ROWS; r++){
+      const rowTick = document.createElement('div');
+      rowTick.className = 'tick';
+      rowTick.textContent = r % 2 === 0 ? r : '';
+      boardEl.appendChild(rowTick);
+
+      for(let c = 0; c < COLS; c++){
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.dataset.r = r;
+        cell.dataset.c = c;
+        cell.addEventListener('click', () => handleCellClick(r, c));
+        boardEl.appendChild(cell);
+        cellRefs.set(key(r, c), cell);
+      }
+    }
+    refreshAllCells();
+  }
+
+  function refreshAllCells(){
+    for(let r = 0; r < ROWS; r++){
+      for(let c = 0; c < COLS; c++){
+        applyCellClasses(r, c);
+      }
+    }
+  }
+
+  function applyCellClasses(r, c, extra){
+    const cell = cellRefs.get(key(r, c));
+    cell.className = 'cell';
+    if(state.walls.has(key(r, c))) cell.classList.add('wall');
+    if(extra === 'visited') cell.classList.add('visited');
+    if(extra === 'path') cell.classList.add('path');
+    if(r === state.start.r && c === state.start.c) cell.classList.add('start');
+    if(r === state.goal.r && c === state.goal.c) cell.classList.add('goal');
+  }
+
+  function handleCellClick(r, c){
+    if(state.animating) return;
+    const k = key(r, c);
+    const isStart = r === state.start.r && c === state.start.c;
+    const isGoal = r === state.goal.r && c === state.goal.c;
+
+    if(state.mode === 'wall'){
+      if(isStart || isGoal) return;
+      if(state.walls.has(k)) state.walls.delete(k);
+      else state.walls.add(k);
+      applyCellClasses(r, c);
+    } else if(state.mode === 'erase'){
+      state.walls.delete(k);
+      applyCellClasses(r, c);
+    } else if(state.mode === 'start'){
+      if(isGoal || state.walls.has(k)) return;
+      const prev = { ...state.start };
+      state.start = { r, c };
+      applyCellClasses(prev.r, prev.c);
+      applyCellClasses(r, c);
+    } else if(state.mode === 'goal'){
+      if(isStart || state.walls.has(k)) return;
+      const prev = { ...state.goal };
+      state.goal = { r, c };
+      applyCellClasses(prev.r, prev.c);
+      applyCellClasses(r, c);
+    }
+    clearSearchResult();
+  }
+
+  function clearSearchResult(){
+    refreshAllCells();
+    statExplored.textContent = '—';
+    statPath.textContent = '—';
+    statusLine.textContent = 'Ready — set walls, then find a path.';
+    statusLine.classList.remove('ok', 'fail');
+  }
+
+  // ---------- A* search ----------
+  function heuristic(a, b){
+    const dx = Math.abs(a.c - b.c);
+    const dy = Math.abs(a.r - b.r);
+    return state.heuristic === 'euclidean' ? Math.sqrt(dx * dx + dy * dy) : dx + dy;
+  }
+
+  function astar(){
+    const open = [{ r: state.start.r, c: state.start.c, g: 0, f: heuristic(state.start, state.goal) }];
+    const gScore = new Map([[key(state.start.r, state.start.c), 0]]);
+    const cameFrom = new Map();
+    const closed = new Set();
+    const visitedOrder = [];
+    const dirs = [[1,0], [-1,0], [0,1], [0,-1]];
+
+    while(open.length){
+      open.sort((a, b) => a.f - b.f);
+      const current = open.shift();
+      const ck = key(current.r, current.c);
+      if(closed.has(ck)) continue;
+      closed.add(ck);
+      visitedOrder.push({ r: current.r, c: current.c });
+
+      if(current.r === state.goal.r && current.c === state.goal.c){
+        let path = [{ r: current.r, c: current.c }];
+        let walker = ck;
+        while(cameFrom.has(walker)){
+          const prev = cameFrom.get(walker);
+          path.push(prev);
+          walker = key(prev.r, prev.c);
+        }
+        path.reverse();
+        return { visitedOrder, path, found: true };
+      }
+
+      for(const [dr, dc] of dirs){
+        const nr = current.r + dr, nc = current.c + dc;
+        if(nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+        const nk = key(nr, nc);
+        if(state.walls.has(nk) || closed.has(nk)) continue;
+        const tentativeG = gScore.get(ck) + 1;
+        if(tentativeG < (gScore.has(nk) ? gScore.get(nk) : Infinity)){
+          gScore.set(nk, tentativeG);
+          cameFrom.set(nk, { r: current.r, c: current.c });
+          open.push({ r: nr, c: nc, g: tentativeG, f: tentativeG + heuristic({ r: nr, c: nc }, state.goal) });
+        }
+      }
+    }
+    return { visitedOrder, path: null, found: false };
+  }
+
+  function delay(ms){ return new Promise(res => setTimeout(res, ms)); }
+
+  async function runSearch(){
+    if(state.animating) return;
+    state.animating = true;
+    setControlsDisabled(true);
+    refreshAllCells();
+    statusLine.classList.remove('ok', 'fail');
+    statusLine.textContent = 'Searching…';
+
+    const result = astar();
+    const speed = Number(speedSlider.value);
+
+    for(const node of result.visitedOrder){
+      const isStart = node.r === state.start.r && node.c === state.start.c;
+      const isGoal = node.r === state.goal.r && node.c === state.goal.c;
+      if(!isStart && !isGoal) applyCellClasses(node.r, node.c, 'visited');
+      await delay(speed);
+    }
+
+    statExplored.textContent = result.visitedOrder.length;
+
+    if(result.found){
+      for(const node of result.path){
+        const isStart = node.r === state.start.r && node.c === state.start.c;
+        const isGoal = node.r === state.goal.r && node.c === state.goal.c;
+        if(!isStart && !isGoal) applyCellClasses(node.r, node.c, 'path');
+        await delay(speed * 1.5);
+      }
+      statPath.textContent = (result.path.length - 1) + ' steps';
+      statusLine.textContent = 'Path found — shortest route highlighted in gold.';
+      statusLine.classList.add('ok');
+    } else {
+      statPath.textContent = '—';
+      statusLine.textContent = 'Goal unreachable — no open path connects start and goal.';
+      statusLine.classList.add('fail');
+    }
+
+    state.animating = false;
+    setControlsDisabled(false);
+  }
+
+  function setControlsDisabled(disabled){
+    runBtn.disabled = disabled;
+    randomBtn.disabled = disabled;
+    clearBtn.disabled = disabled;
+    resetBtn.disabled = disabled;
+  }
+
+  // ---------- Random maze (with reachability check) ----------
+  function bfsReachable(){
+    const q = [state.start];
+    const seen = new Set([key(state.start.r, state.start.c)]);
+    const dirs = [[1,0], [-1,0], [0,1], [0,-1]];
+    while(q.length){
+      const cur = q.shift();
+      if(cur.r === state.goal.r && cur.c === state.goal.c) return true;
+      for(const [dr, dc] of dirs){
+        const nr = cur.r + dr, nc = cur.c + dc;
+        if(nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) continue;
+        const nk = key(nr, nc);
+        if(state.walls.has(nk) || seen.has(nk)) continue;
+        seen.add(nk);
+        q.push({ r: nr, c: nc });
+      }
+    }
+    return false;
+  }
+
+  function generateRandomMaze(){
+    if(state.animating) return;
+    let attempt = 0;
+    let walls;
+    do {
+      walls = new Set();
+      for(let r = 0; r < ROWS; r++){
+        for(let c = 0; c < COLS; c++){
+          const isStart = r === state.start.r && c === state.start.c;
+          const isGoal = r === state.goal.r && c === state.goal.c;
+          if(!isStart && !isGoal && Math.random() < 0.28){
+            walls.add(key(r, c));
+          }
+        }
+      }
+      state.walls = walls;
+      attempt++;
+    } while(!bfsReachable() && attempt < 30);
+
+    if(!bfsReachable()) state.walls = defaultWalls();
+    clearSearchResult();
+  }
+
+  // ---------- Wiring ----------
+  modeSeg.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      modeSeg.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.mode = btn.dataset.mode;
+    });
+  });
+
+  heuristicSelect.addEventListener('change', () => {
+    state.heuristic = heuristicSelect.value;
+    statHeuristic.textContent = state.heuristic === 'euclidean' ? 'Euclidean' : 'Manhattan';
+    clearSearchResult();
+  });
+
+  runBtn.addEventListener('click', runSearch);
+  randomBtn.addEventListener('click', generateRandomMaze);
+
+  clearBtn.addEventListener('click', () => {
+    if(state.animating) return;
+    state.walls = new Set();
+    clearSearchResult();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    if(state.animating) return;
+    state.walls = defaultWalls();
+    state.start = { r: 1, c: 1 };
+    state.goal = { r: 11, c: 19 };
+    state.heuristic = 'manhattan';
+    heuristicSelect.value = 'manhattan';
+    statHeuristic.textContent = 'Manhattan';
+    clearSearchResult();
+  });
+
+  buildBoard();
+})();
+</script>
+
+</body>
+</html>
